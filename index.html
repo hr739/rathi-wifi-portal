@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rathi Motors - Free Wi-Fi Access</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            /* Replace 'background.jpg' with your image file name/path */
+            background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)), 
+                        url('background.jpg') no-repeat center center fixed;
+            background-size: cover;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .portal-card {
+            background: rgba(255, 255, 255, 0.95);
+            width: 100%;
+            max-width: 400px;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+            text-align: center;
+        }
+
+        .brand-logo {
+            font-size: 26px;
+            font-weight: 800;
+            color: #d32f2f;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+        }
+
+        .brand-subtitle {
+            font-size: 14px;
+            color: #444;
+            margin-bottom: 25px;
+            font-weight: 600;
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+            text-align: left;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 6px;
+        }
+
+        input[type="text"],
+        input[type="tel"],
+        input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input:focus {
+            border-color: #d32f2f;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px;
+            background-color: #d32f2f;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn:hover {
+            background-color: #b71c1c;
+        }
+
+        .btn:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .status-msg {
+            margin-top: 15px;
+            font-size: 13px;
+            color: #d32f2f;
+        }
+
+        .success-msg {
+            color: #2e7d32;
+        }
+
+        .resend-timer {
+            margin-top: 10px;
+            font-size: 12px;
+            color: #666;
+        }
+
+        .resend-link {
+            color: #d32f2f;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        .terms {
+            font-size: 11px;
+            color: #777;
+            margin-top: 20px;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="portal-card">
+        <div class="brand-logo">Rathi Motors</div>
+        <div class="brand-subtitle">Welcome to Rathi Motors Wi-Fi Services</div>
+
+        <!-- Step 1: Input Form -->
+        <form id="detailsForm" onsubmit="handleSendOTP(event)">
+            <div class="form-group">
+                <label for="fullName">Full Name</label>
+                <input type="text" id="fullName" placeholder="Enter your full name" required>
+            </div>
+            <div class="form-group">
+                <label for="mobileNumber">Mobile Number</label>
+                <!-- Pre-filled default country code +91 -->
+                <input type="tel" id="mobileNumber" value="+91" placeholder="+919876543210" required>
+            </div>
+            <button type="submit" id="sendOtpBtn" class="btn">Get OTP</button>
+        </form>
+
+        <!-- Step 2: OTP Verification Form -->
+        <form id="otpForm" class="hidden" onsubmit="handleVerifyOTP(event)">
+            <div class="form-group">
+                <label for="otpInput">Enter OTP</label>
+                <input type="number" id="otpInput" placeholder="Enter 4-digit OTP" maxlength="4" required>
+            </div>
+            <button type="submit" id="verifyOtpBtn" class="btn">Connect to Wi-Fi</button>
+            
+            <div class="resend-timer" id="timerBox">
+                Resend OTP in <span id="timer">30</span>s
+            </div>
+            <div class="resend-timer hidden" id="resendBox">
+                Didn't receive code? <span class="resend-link" onclick="resendOTP()">Resend OTP</span>
+            </div>
+        </form>
+
+        <div id="statusMessage" class="status-msg"></div>
+
+        <p class="terms">
+            Validate via SMS gateway <strong>textbee.dev</strong><br>
+            By connecting, you agree to Rathi Motors terms & conditions.
+        </p>
+    </div>
+
+    <script>
+        const TEXTBEE_API_KEY = "38b227f3-aef0-46b4-b18a-54a557697979"; // Insert Textbee API key
+        const TEXTBEE_DEVICE_ID = "6a65d9caceb4314c6c7dc3c2"; // Insert Textbee Device ID
+        const ROUTER_REDIRECT_URL = "http://192.168.1.1/login"; 
+
+        let generatedOTP = null;
+        let countdownTimer = null;
+
+        function createOTP() {
+            return Math.floor(1000 + Math.random() * 9000).toString();
+        }
+
+        async function handleSendOTP(event) {
+            event.preventDefault();
+            
+            const name = document.getElementById('fullName').value.trim();
+            let phone = document.getElementById('mobileNumber').value.trim();
+            const sendBtn = document.getElementById('sendOtpBtn');
+            const status = document.getElementById('statusMessage');
+
+            // Auto-format phone number if user erases +91
+            if (!phone.startsWith('+')) {
+                phone = '+91' + phone;
+            }
+
+            sendBtn.disabled = true;
+            status.className = "status-msg";
+            status.innerText = "Sending OTP via Textbee...";
+
+            generatedOTP = createOTP();
+            const smsMessage = `Welcome to Rathi Motors Wi-Fi Services! Your verification OTP is: ${generatedOTP}.`;
+
+            try {
+                const response = await fetch(`https://api.textbee.dev/api/v1/gateway/devices/${TEXTBEE_DEVICE_ID}/send-sms`, {
+                    method: 'POST',
+                    headers: {
+                        'x-api-key': TEXTBEE_API_KEY,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        recipients: [phone],
+                        message: smsMessage
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    status.className = "status-msg success-msg";
+                    status.innerText = `OTP sent to ${phone}`;
+                    
+                    document.getElementById('detailsForm').classList.add('hidden');
+                    document.getElementById('otpForm').classList.remove('hidden');
+                    
+                    startTimer();
+                } else {
+                    throw new Error(data.message || "Failed to send SMS.");
+                }
+            } catch (error) {
+                status.className = "status-msg";
+                status.innerText = "Failed to send OTP. Please check your number.";
+                sendBtn.disabled = false;
+                console.error("Textbee API Error:", error);
+            }
+        }
+
+        function handleVerifyOTP(event) {
+            event.preventDefault();
+            
+            const enteredOTP = document.getElementById('otpInput').value.trim();
+            const status = document.getElementById('statusMessage');
+
+            if (enteredOTP === generatedOTP) {
+                status.className = "status-msg success-msg";
+                status.innerText = "OTP verified! Connecting to Wi-Fi...";
+                
+                setTimeout(() => {
+                    window.location.href = ROUTER_REDIRECT_URL;
+                }, 1500);
+            } else {
+                status.className = "status-msg";
+                status.innerText = "Invalid OTP. Please try again.";
+            }
+        }
+
+        function resendOTP() {
+            document.getElementById('resendBox').classList.add('hidden');
+            document.getElementById('timerBox').classList.remove('hidden');
+            handleSendOTP(new Event('submit'));
+        }
+
+        function startTimer() {
+            let timeLeft = 30;
+            const timerElement = document.getElementById('timer');
+            
+            clearInterval(countdownTimer);
+            countdownTimer = setInterval(() => {
+                timeLeft--;
+                timerElement.innerText = timeLeft;
+                
+                if (timeLeft <= 0) {
+                    clearInterval(countdownTimer);
+                    document.getElementById('timerBox').classList.add('hidden');
+                    document.getElementById('resendBox').classList.remove('hidden');
+                }
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
